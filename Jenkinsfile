@@ -2,12 +2,14 @@
 // no SCM/webhook trigger fires this job on a GitHub push or merge, and no
 // approval prompt sits between a successful build and deploying to the
 // production VM (social-comment-bot on GCP); starting the job manually is
-// the approval. Deploy still only ever runs for the master branch. agent any
-// on the controller's own Docker Desktop daemon and an env.GIT_BRANCH-based
+// the approval. Deploy still only ever runs for the master branch.
+// Stages run on the build-vm agent, and an env.GIT_BRANCH-based
 // branch check rather than `when { branch }` mirror content_my_trip's
 // Jenkinsfile conventions; this is a plain Pipeline job, not multibranch.
 pipeline {
-    agent any
+    // Runs on the build-vm agent (a Google Cloud VM, scripts/build-vm.sh in
+    // content_my_trip) so Docker images and caches stay off the Mac.
+    agent { label 'build-vm' }
 
     options {
         disableConcurrentBuilds()
@@ -97,16 +99,16 @@ echo "$ID_TOKEN" > /tmp/id_token
 cat > /tmp/cred-config.json <<'JSON'
 {
   "type": "external_account",
-  "audience": "//iam.googleapis.com/projects/361986615603/locations/global/workloadIdentityPools/jenkins-pool/providers/jenkins-oidc",
+  "audience": "//iam.googleapis.com/projects/1041037159466/locations/global/workloadIdentityPools/jenkins-pool/providers/jenkins-oidc",
   "subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
   "token_url": "https://sts.googleapis.com/v1/token",
-  "service_account_impersonation_url": "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/jenkins-deployer@project-e1de8eb7-3b06-4142-9b3.iam.gserviceaccount.com:generateAccessToken",
+  "service_account_impersonation_url": "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/jenkins-deployer@project-5f836e59-a3a0-46e9-9eb.iam.gserviceaccount.com:generateAccessToken",
   "credential_source": { "file": "/tmp/id_token" }
 }
 JSON
 
 gcloud auth login --cred-file=/tmp/cred-config.json --quiet
-gcloud config set project project-e1de8eb7-3b06-4142-9b3 --quiet
+gcloud config set project project-5f836e59-a3a0-46e9-9eb --quiet
 
 # --tunnel-through-iap: the VM has no SSH port open to the internet at all
 # (see terraform/main.tf's allow_iap_ssh firewall rule, restricted to
@@ -160,7 +162,7 @@ attempt=1
 while :; do
   set +e
   gcloud compute ssh social-comment-bot \
-    --zone=us-central1-a --project=project-e1de8eb7-3b06-4142-9b3 --tunnel-through-iap --quiet \
+    --zone=us-central1-a --project=project-5f836e59-a3a0-46e9-9eb --tunnel-through-iap --quiet \
     --command="cd /opt/social-comment-bot && sudo git pull && sudo ./scripts/rebuild_all_containers.sh && { for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do curl -sf http://localhost:9001/api/health >/dev/null 2>&1 && exit 0; sleep 5; done; exit 1; }" \
     -- -o StrictHostKeyChecking=no 2>&1 | tee /tmp/deploy-ssh.log
   rc=${PIPESTATUS[0]}
