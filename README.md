@@ -106,9 +106,21 @@ Set `CMT_BROWSER_TESTS=1` on the combined pytest command to include browser chec
 with the rest of the suite. Node.js and Chromium must be available; `CMT_NODE` can
 select a specific Node executable. The browser test is skipped by default.
 
-Jenkins runs the same suite inside `Dockerfile.test` on every push (`docker build
--f Dockerfile.test`). Add a failing test with the change it protects; keep
-network and credentials out of the suite.
+Jenkins runs the same suite inside `Dockerfile.test` when the job is started
+manually. Add a failing test with the change it protects and keep network access
+and credentials out of the suite.
+
+Start the shared Google Cloud build agent using the `buildvm` gcloud configuration:
+
+```bash
+./scripts/build-vm.sh start
+./scripts/build-vm.sh status
+```
+
+When `build-vm` shows as online under **Manage Jenkins → Nodes**, click **Build Now**
+on the [social-comment-bot job](https://jenkins.hindolroad.download/job/social-comment-bot/).
+A successful build on `master` deploys to production. Once all builds using the
+shared agent have finished and its queue is clear, run `./scripts/build-vm.sh stop`.
 
 Create a `.env` in the project root. You only need credentials for the platforms you use, plus a Gemini API key for drafting.
 

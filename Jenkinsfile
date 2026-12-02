@@ -7,8 +7,8 @@
 // branch check rather than `when { branch }` mirror content_my_trip's
 // Jenkinsfile conventions; this is a plain Pipeline job, not multibranch.
 pipeline {
-    // Runs on the build-vm agent (a Google Cloud VM, scripts/build-vm.sh in
-    // content_my_trip) so Docker images and caches stay off the Mac.
+    // Runs on the shared Google Cloud build-vm agent so Docker images and
+    // caches stay off the Mac. See scripts/build-vm.sh.
     agent { label 'build-vm' }
 
     options {
