@@ -629,7 +629,7 @@ def validate_runtime_security() -> None:
     """Refuse to serve on the public HTTPS host with local-dev defaults.
 
     Tests and `http://127.0.0.1` can set DASHBOARD_INSECURE_LOCAL=true.
-    bot.hindolroad.download must not.
+    dhenkanal.hindolroad.download must not.
     """
     if DASHBOARD_INSECURE_LOCAL:
         return
@@ -642,7 +642,7 @@ def validate_runtime_security() -> None:
     if not DASHBOARD_COOKIE_SECURE:
         errors.append(
             "Set DASHBOARD_COOKIE_SECURE=true (required for HTTPS, including "
-            "https://bot.hindolroad.download/)."
+            "https://dhenkanal.hindolroad.download/)."
         )
     if len(DB_ENCRYPTION_KEY) < _MIN_SECRET_LENGTH:
         errors.append(

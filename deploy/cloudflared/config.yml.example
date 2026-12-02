@@ -7,7 +7,7 @@
 # credentials-file: /etc/cloudflared/<tunnel-id>.json
 #
 # ingress:
-#   - hostname: bot.hindolroad.download
+#   - hostname: dhenkanal.hindolroad.download
 #     service: http://localhost:9001
 #   - hostname: billing.hindolroad.download
 #     service: http://localhost:9000

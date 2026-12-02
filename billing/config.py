@@ -72,7 +72,7 @@ def validate_runtime_security() -> None:
     """Refuse to serve with local-dev defaults once this is public-facing.
 
     Mirrors app.config.validate_runtime_security -- see that function for why
-    this check exists (bot.hindolroad.download must never accept a weak
+    this check exists (dhenkanal.hindolroad.download must never accept a weak
     secret or insecure cookie; the same applies to billing.hindolroad.download).
     """
     if BILLING_INSECURE_LOCAL:
