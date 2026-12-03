@@ -1,0 +1,11 @@
+*
+!billing/
+!billing/Dockerfile
+!billing/*.py
+!billing/requirements.txt
+!billing/templates/
+!billing/templates/**
+!app/
+!app/__init__.py
+!app/password_policy.py
+!app/security_headers.py

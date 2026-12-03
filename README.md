@@ -122,6 +122,14 @@ on the [social-comment-bot job](https://jenkins.hindolroad.download/job/social-c
 A successful build on `master` deploys to production. Once all builds using the
 shared agent have finished and its queue is clear, run `./scripts/build-vm.sh stop`.
 
+The bot, billing, and test builds use Docker Hardened Images for Python 3.12.
+Before building, run `docker login dhi.io` as the account that runs Docker on
+each build host. This includes the Jenkins agent account and root on the
+production VM because Jenkins runs the rebuild script there with `sudo`.
+Use `sudo docker login dhi.io` on that VM. The application images are built
+locally on each host. If the optional billing portal is deployed, rebuild it
+separately from `billing/` with `sudo docker compose up -d --build`.
+
 The **Docker Scout report** stage scans the application image built on
 `build-vm` and prints the findings in the Jenkins console. Install the
 [Docker Scout CLI plugin](https://docs.docker.com/scout/install/) and sign in
