@@ -55,6 +55,15 @@ pipeline {
             }
         }
 
+        stage('Docker Scout report') {
+            steps {
+                catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE', catchInterruptions: false,
+                           message: 'Docker Scout could not complete the report. Check the build-vm Scout installation and Docker authentication.') {
+                    sh 'timeout --kill-after=15s 5m docker scout cves "local://social-comment-bot:$GIT_SHA"'
+                }
+            }
+        }
+
         stage('Deploy to VM') {
             when {
                 expression { env.GIT_BRANCH?.endsWith('/master') || env.GIT_BRANCH == 'master' }

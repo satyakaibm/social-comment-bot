@@ -122,6 +122,13 @@ on the [social-comment-bot job](https://jenkins.hindolroad.download/job/social-c
 A successful build on `master` deploys to production. Once all builds using the
 shared agent have finished and its queue is clear, run `./scripts/build-vm.sh stop`.
 
+The **Docker Scout report** stage scans the application image built on
+`build-vm` and prints the findings in the Jenkins console. Install the
+[Docker Scout CLI plugin](https://docs.docker.com/scout/install/) and sign in
+to Docker under the Jenkins agent account on `build-vm`. The scan reads the
+local image. Findings are informational, and scanner errors are flagged on the
+stage while the pipeline continues.
+
 Create a `.env` in the project root. You only need credentials for the platforms you use, plus a Gemini API key for drafting.
 
 ```env
