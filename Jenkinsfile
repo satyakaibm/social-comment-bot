@@ -58,8 +58,20 @@ pipeline {
         stage('Docker Scout report') {
             steps {
                 catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE', catchInterruptions: false,
-                           message: 'Docker Scout could not complete the report. Check the build-vm Scout installation and Docker authentication.') {
-                    sh 'timeout --kill-after=15s 5m docker scout cves "local://social-comment-bot:$GIT_SHA"'
+                           message: 'Docker Scout could not complete the report. Check the Jenkins Docker Hub credential and scanner output.') {
+                    withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_SCOUT_HUB_USER', passwordVariable: 'DOCKER_SCOUT_HUB_PASSWORD')]) {
+                        sh '''
+                            set -eu
+                            archive_dir=$(mktemp -d)
+                            trap 'rm -rf "$archive_dir"' EXIT
+                            docker save -o "$archive_dir/image.tar" "social-comment-bot:$GIT_SHA"
+                            timeout --kill-after=15s 5m docker run --rm \\
+                                -e DOCKER_SCOUT_HUB_USER -e DOCKER_SCOUT_HUB_PASSWORD \\
+                                --mount "type=bind,source=$archive_dir,target=/scan,readonly" \\
+                                docker/scout-cli@sha256:5c117dd8f4a9a7b623b23a3983b3cd60ddf6c689349f96f03dee21dca8ec9cf9 \\
+                                cves archive:///scan/image.tar
+                        '''
+                    }
                 }
             }
         }
