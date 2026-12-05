@@ -5,6 +5,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN python3 -m venv /opt/venv \
     && /opt/venv/bin/python -m pip install --no-cache-dir -r requirements.txt \
+    && /opt/venv/bin/python -m pip uninstall -y pip \
     && mkdir -p /mounts/data /mounts/reply_examples
 RUN apt-get update \
     && apt-get install -y --no-install-recommends dash \
@@ -24,6 +25,14 @@ COPY app/ ./app/
 # Existing tenant Compose files use nice and shell-form worker health checks.
 COPY --from=build /usr/bin/nice /usr/bin/nice
 COPY --from=build /usr/bin/dash /bin/sh
+
+# The service only runs gunicorn; it never installs packages. The base image
+# ships pip, setuptools and wheel (Debian python3-* packages) that Docker Scout
+# flags with 6 high CVEs (build 128). Delete the files and their dpkg status
+# entries so the scanner no longer reports them. The runtime image has no
+# coreutils, so do it with the interpreter.
+USER 0:0
+RUN ["python", "-c", "import glob, shutil, os; pats = ['/usr/lib/python3/dist-packages/pip*', '/usr/lib/python3/dist-packages/setuptools*', '/usr/lib/python3/dist-packages/wheel*', '/usr/lib/python3/dist-packages/pkg_resources*', '/usr/share/python-wheels/*', '/var/lib/dpkg/status.d/python3-pip*', '/var/lib/dpkg/status.d/python3-setuptools*', '/var/lib/dpkg/status.d/python3-wheel*']; [shutil.rmtree(p) if os.path.isdir(p) else os.remove(p) for pat in pats for p in glob.glob(pat)]"]
 USER 1000:1000
 
 EXPOSE 9001
