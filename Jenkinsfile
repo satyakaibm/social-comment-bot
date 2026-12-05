@@ -65,6 +65,11 @@ pipeline {
                             archive_dir=$(mktemp -d)
                             trap 'rm -rf "$archive_dir"' EXIT
                             docker save -o "$archive_dir/image.tar" "social-comment-bot:$GIT_SHA"
+                            # mktemp makes the dir 0700 and docker save writes 0600; the
+                            # Scout container runs as a different user and got "permission
+                            # denied" on /scan/image.tar (build 127). Mounted read-only.
+                            chmod 755 "$archive_dir"
+                            chmod 644 "$archive_dir/image.tar"
                             timeout --kill-after=15s 5m docker run --rm \\
                                 -e DOCKER_SCOUT_HUB_USER -e DOCKER_SCOUT_HUB_PASSWORD \\
                                 --mount "type=bind,source=$archive_dir,target=/scan,readonly" \\
