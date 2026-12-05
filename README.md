@@ -130,12 +130,10 @@ Use `sudo docker login dhi.io` on that VM. The application images are built
 locally on each host. If the optional billing portal is deployed, rebuild it
 separately from `billing/` with `sudo docker compose up -d --build`.
 
-The **Docker Scout report** stage scans the application image built on
-`build-vm` and prints the findings in the Jenkins console. Install the
-[Docker Scout CLI plugin](https://docs.docker.com/scout/install/) and sign in
-to Docker under the Jenkins agent account on `build-vm`. The scan reads the
-local image. Findings are informational, and scanner errors are flagged on the
-stage while the pipeline continues.
+The **Docker Scout report** stage runs the pinned Scout CLI container on
+`build-vm` using the Jenkins `dockerhub-creds` credential. It scans an archive
+of the locally built application image and prints findings in the Jenkins
+console. Scanner errors are flagged on the stage while the pipeline continues.
 
 Create a `.env` in the project root. You only need credentials for the platforms you use, plus a Gemini API key for drafting.
 
