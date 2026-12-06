@@ -22,6 +22,7 @@ from werkzeug.serving import make_server
 from app import analytics, config, db, growth_charts, query_cache, security_headers
 from app.password_policy import PASSWORD_HINT, password_meets_policy
 from app.post import post_approved
+from app import meta_client, youtube_client
 from app.webhook import register_meta_routes, start_event_worker
 
 STATUSES = (
@@ -49,6 +50,8 @@ STATUS_LABELS = {
 # retain the data behind it (YouTube Developer Policy III.E.4).
 MOMENTUM_HORIZON = timedelta(days=config.YOUTUBE_STATS_MAX_RETENTION_DAYS)
 PAGE_SIZE = 50
+# Platform limits for a public reply (characters).
+EDIT_REPLY_MAX_LENGTH = {"youtube": 10000, "facebook": 8000, "instagram": 2200}
 CONTAINER_LABELS = {
     "youtube": "Video",
     "facebook": "Facebook post",
@@ -1017,6 +1020,80 @@ def create_app() -> Flask:
             flash(updated["error"] or "Posting failed.", "error")
             return redirect(_index_url(status="failed"))
         flash("Nothing was posted. The comment may have been skipped this run.", "error")
+        return redirect(_index_url())
+
+    @app.post("/comments/<comment_id>/edit")
+    def edit_reply(comment_id: str):
+        """Correct a reply that was already posted, on the platform itself."""
+        if not hmac.compare_digest(
+            request.form.get("csrf_token", ""), session.get("csrf_token", "")
+        ):
+            return "Invalid request", 400
+        with request_db() as conn:
+            current = db.get_comment(conn, comment_id)
+        if current is None:
+            flash("Comment not found.", "error")
+            return redirect(_index_url())
+        reply_id = current["reply_comment_id"]
+        if current["status"] != "posted" or not reply_id:
+            flash("Only replies that were posted can be edited.", "error")
+            return redirect(_index_url())
+        text = request.form.get("draft_reply", "").strip()
+        platform = current["platform"]
+        limit = EDIT_REPLY_MAX_LENGTH.get(platform, 2200)
+        if not text:
+            flash("The reply cannot be empty.", "error")
+            return redirect(_index_url())
+        if len(text) > limit:
+            flash(f"The reply is too long for {platform.title()} (max {limit} characters).", "error")
+            return redirect(_index_url())
+        if text == (current["draft_reply"] or "").strip():
+            flash("The reply text was not changed.", "ok")
+            return redirect(_index_url())
+        page_key = current["page_key"] or config.DEFAULT_PAGE_KEY
+        new_reply_id = None
+        try:
+            if platform == "youtube":
+                youtube_client.update_reply(
+                    youtube_client.get_client(page_key=page_key),
+                    reply_id, text, page_key=page_key,
+                )
+            elif platform == "facebook":
+                meta_client.edit_comment(reply_id, text, page_key=page_key)
+            elif platform == "instagram":
+                # Instagram cannot edit a comment: post the corrected reply
+                # first so the customer is never left without one, then
+                # delete the wrong one.
+                new_reply_id = meta_client.reply_to_comment(
+                    comment_id, text, platform="instagram", page_key=page_key
+                )
+                with request_db() as conn:
+                    db.record_reply_edit(
+                        conn, comment_id, text, reply_comment_id=new_reply_id
+                    )
+                try:
+                    meta_client.delete_comment(reply_id, page_key=page_key)
+                except Exception as exc:
+                    flash(
+                        "Corrected reply posted, but the old one could not be "
+                        f"deleted - remove it on Instagram by hand: {exc}",
+                        "error",
+                    )
+                    return redirect(_index_url())
+            else:
+                flash("Editing is not supported for this platform.", "error")
+                return redirect(_index_url())
+        except Exception as exc:
+            flash(f"Could not update the reply on {platform.title()}: {exc}", "error")
+            return redirect(_index_url())
+        if new_reply_id is None:
+            with request_db() as conn:
+                db.record_reply_edit(conn, comment_id, text)
+        flash(
+            "Reply replaced on Instagram." if platform == "instagram"
+            else "Reply updated on " + platform.title() + ".",
+            "ok",
+        )
         return redirect(_index_url())
 
     @app.post("/comments/retry-failed")

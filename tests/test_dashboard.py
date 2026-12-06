@@ -387,6 +387,76 @@ class DashboardTests(unittest.TestCase):
         with db.connect() as conn:
             self.assertEqual(db.get_comment(conn, "c1")["draft_reply"], "Updated")
 
+    def _posted(self, comment_id="e1", platform="youtube", reply="r1", draft="Wrong reply"):
+        with db.connect() as conn:
+            db.insert_comment(
+                conn, comment_id=comment_id, video_id="v", video_title="T",
+                author="A", text="hi", published_at="", draft_reply=draft,
+                platform=platform,
+            )
+            db.update_status(conn, comment_id, "posted", reply_comment_id=reply)
+        with self.client.session_transaction() as sess:
+            sess["csrf_token"] = "tok"
+
+    def _edit(self, comment_id, text, token="tok"):
+        return self.client.post(
+            f"/comments/{comment_id}/edit",
+            data={"draft_reply": text, "csrf_token": token},
+        )
+
+    def test_edit_youtube_reply_updates_platform_and_row(self):
+        self._posted()
+        with patch.object(dashboard.youtube_client, "get_client", return_value="yt"), \
+             patch.object(dashboard.youtube_client, "update_reply") as update:
+            response = self._edit("e1", "Fixed reply")
+        self.assertEqual(response.status_code, 302)
+        update.assert_called_once_with("yt", "r1", "Fixed reply", page_key=config.DEFAULT_PAGE_KEY)
+        with db.connect() as conn:
+            row = db.get_comment(conn, "e1")
+        self.assertEqual(row["draft_reply"], "Fixed reply")
+        self.assertEqual(row["status"], "posted")
+        self.assertTrue(row["reply_edited_at"])
+
+    def test_edit_facebook_reply_calls_graph(self):
+        self._posted("f1", "facebook", "fr1")
+        with patch.object(dashboard.meta_client, "edit_comment") as edit:
+            self._edit("f1", "Fixed")
+        edit.assert_called_once_with("fr1", "Fixed", page_key=config.DEFAULT_PAGE_KEY)
+
+    def test_edit_instagram_reposts_then_deletes_old_reply(self):
+        self._posted("i1", "instagram", "old")
+        calls = []
+        with patch.object(dashboard.meta_client, "reply_to_comment",
+                          side_effect=lambda *a, **k: calls.append("post") or "new"), \
+             patch.object(dashboard.meta_client, "delete_comment",
+                          side_effect=lambda *a, **k: calls.append("delete")):
+            self._edit("i1", "Fixed")
+        self.assertEqual(calls, ["post", "delete"])
+        with db.connect() as conn:
+            self.assertEqual(db.get_comment(conn, "i1")["reply_comment_id"], "new")
+
+    def test_edit_failure_leaves_row_untouched(self):
+        self._posted()
+        with patch.object(dashboard.youtube_client, "get_client", side_effect=RuntimeError("boom")):
+            self._edit("e1", "Fixed reply")
+        with db.connect() as conn:
+            row = db.get_comment(conn, "e1")
+        self.assertEqual(row["draft_reply"], "Wrong reply")
+        self.assertFalse(row["reply_edited_at"])
+
+    def test_edit_rejects_bad_csrf_empty_and_unposted(self):
+        self._posted()
+        with patch.object(dashboard.youtube_client, "update_reply") as update:
+            self.assertEqual(self._edit("e1", "x", token="bad").status_code, 400)
+            self._edit("e1", "   ")
+            self._edit("c1", "x")  # seeded row is not posted
+        update.assert_not_called()
+
+    def test_posted_row_shows_edit_button(self):
+        self._posted()
+        page = self.client.get("/?status=posted").data
+        self.assertIn(b"Edit reply", page)
+
     def test_require_port_rejects_occupied_port(self):
         occupied = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         occupied.bind(("127.0.0.1", 0))

@@ -346,6 +346,23 @@ def reply_to_comment(
 # --- Facebook Page ---
 
 
+def edit_comment(
+    reply_id: str, message: str, *, page_key: str = config.DEFAULT_PAGE_KEY
+) -> None:
+    """Edit the text of one of this Page's own Facebook comments in place.
+
+    Safe to retry: it rewrites an existing comment rather than creating one.
+    Instagram has no equivalent -- use delete_comment plus reply_to_comment.
+    """
+    graph_post(reply_id, message=message, page_key=page_key)
+
+
+def delete_comment(reply_id: str, *, page_key: str = config.DEFAULT_PAGE_KEY) -> None:
+    """Delete one of this account's own comments (Facebook or Instagram)."""
+    # Graph accepts DELETE, or POST with method=delete.
+    graph_post(reply_id, method="delete", page_key=page_key)
+
+
 def find_own_reply(
     comment_id: str, *, platform: str, page_key: str = config.DEFAULT_PAGE_KEY
 ) -> str | None:
