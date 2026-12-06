@@ -128,6 +128,20 @@ _channel_id_cache: dict[str, str] = {}
 _uploads_playlist_id_cache: dict[str, str] = {}
 
 
+def update_reply(
+    client: Resource, reply_id: str, text: str, *, page_key: str = config.DEFAULT_PAGE_KEY
+) -> None:
+    """Edit our own reply in place (comments.update, 50 quota units)."""
+    execute(
+        client.comments().update(
+            part="snippet",
+            body={"id": reply_id, "snippet": {"textOriginal": text}},
+        ),
+        units=50,
+        page_key=page_key,
+    )
+
+
 def get_my_channel_id(
     youtube: Resource, *, page_key: str = config.DEFAULT_PAGE_KEY
 ) -> str:

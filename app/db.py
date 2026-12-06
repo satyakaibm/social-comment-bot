@@ -370,6 +370,8 @@ def init_db() -> None:
             conn.execute(
                 "ALTER TABLE comments ADD COLUMN author_id TEXT NOT NULL DEFAULT ''"
             )
+        if "reply_edited_at" not in columns:
+            conn.execute("ALTER TABLE comments ADD COLUMN reply_edited_at TEXT")
         user_columns = {
             row["name"] for row in conn.execute("PRAGMA table_info(dashboard_users)")
         }
@@ -2262,6 +2264,23 @@ def update_status(
     params.append(comment_id)
     conn.execute(f"UPDATE comments SET {', '.join(fields)} WHERE comment_id = ?", params)
     remember_seen_comment(conn, comment_id, status=status, updated_at=now())
+
+
+def record_reply_edit(
+    conn: sqlite3.Connection,
+    comment_id: str,
+    draft_reply: str,
+    *,
+    reply_comment_id: str | None = None,
+) -> None:
+    """Store a reply the operator corrected after it was posted."""
+    fields = ["draft_reply = ?", "reply_edited_at = ?", "updated_at = ?", "error = ''"]
+    params: list = [draft_reply, now(), now()]
+    if reply_comment_id:
+        fields.append("reply_comment_id = ?")
+        params.append(reply_comment_id)
+    params.append(comment_id)
+    conn.execute(f"UPDATE comments SET {', '.join(fields)} WHERE comment_id = ?", params)
 
 
 def record_publish_failure(
