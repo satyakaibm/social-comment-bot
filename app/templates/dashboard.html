@@ -164,6 +164,15 @@
     .sort-button:hover { border-color:var(--teal); transform:none; }
     .sort-arrow { font-size:14px; line-height:1; }
     table.db td { padding:12px 11px; border-bottom:1px solid #e9eef0; vertical-align:top; line-height:1.45; }
+    table.db th { border-right:1px solid #dbe4e7; }
+    table.db th:last-child { border-right:0; }
+    table.db.resizable { table-layout:fixed; min-width:0; width:auto; }
+    table.db.resizable th { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+    table.db.resizable td { max-width:none; overflow-wrap:anywhere; }
+    table.db.resizable td.title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .col-resizer { position:absolute; top:0; right:-4px; z-index:3; width:9px; height:100%; cursor:col-resize; touch-action:none; user-select:none; }
+    .col-resizer::after { content:""; position:absolute; top:22%; bottom:22%; left:4px; width:2px; border-radius:2px; background:transparent; transition:background .12s ease; }
+    table.db th:hover .col-resizer::after, .col-resizer.active::after { background:#36aeb4; }
     table.db tbody tr { transition:background .15s ease; }
     table.db tbody tr:hover { background:#fffaf8; }
     table.db tbody tr:last-child td { border-bottom:0; }
@@ -322,11 +331,11 @@
       <div class="empty"><strong>No comments found</strong>Try another status, platform, or search term.</div>
     {% else %}
       {% set qs = query_string and ('?' + query_string) or '' %}
-      <div class="grid-wrap"><table class="db">
+      <div class="grid-wrap"><table class="db" id="comments-table">
         <thead><tr><th>Comment ID</th><th>Platform</th><th>Content ID</th><th>Content title</th><th>Author</th><th>Comment</th><th>Published (IST)</th><th>Status</th><th>Draft reply</th><th>Reply ID</th><th>Error</th><th>Created (IST)</th><th><a class="sort-button" href="/?status={{ status }}&amp;sort={{ next_sort_order }}{% if platform %}&amp;platform={{ platform }}{% endif %}{% if page_key %}&amp;page_key={{ page_key }}{% endif %}{% if query %}&amp;q={{ query|urlencode }}{% endif %}" title="Sort Posted (IST) {{ 'oldest first' if next_sort_order == 'asc' else 'newest first' }}" aria-label="Sort Posted (IST) {{ 'oldest first' if next_sort_order == 'asc' else 'newest first' }}">Posted (IST) <span class="sort-arrow" aria-hidden="true">{{ '↓' if sort_order == 'desc' else '↑' }}</span></a></th><th>Actions</th></tr></thead>
         <tbody>{% for row in rows %}<tr>
           <td class="narrow">{{ row.comment_id }}</td><td><span class="platform-badge platform-{{ row.platform }}">{{ row.platform }}</span>{% if row.page_label %}<br><span class="narrow">{{ row.page_label }}</span>{% endif %}</td><td class="narrow">{{ row.video_id }}</td><td class="title" title="{{ row.video_title }}">{{ row.video_title }}</td><td><strong>{{ row.author }}</strong></td><td class="wrap">{{ row.text }}</td><td>{{ row.published_at_ist or '—' }}</td><td><span class="status-badge status-{{ row.status }}">{{ row.status|status_label }}</span></td><td class="wrap">{{ row.draft_reply or '—' }}</td><td class="narrow">{{ row.reply_comment_id or '—' }}</td><td class="wrap error-box">{{ row.error or '' }}</td><td>{{ row.created_at_ist or '—' }}</td><td>{{ row.posted_at_ist or '—' }}</td>
-          <td>{% if row.status == 'failed' %}<form method="post"><textarea name="draft_reply" rows="3">{{ row.draft_reply or '' }}</textarea><div class="actions"><button type="submit" formaction="/comments/{{ row.comment_id }}/publish{{ qs }}">Retry reply</button></div></form>{% elif row.status == 'posted' and row.reply_comment_id %}<details class="edit-reply"><summary>{{ 'Replace reply' if row.platform == 'instagram' else 'Edit reply' }}</summary><form method="post" action="/comments/{{ row.comment_id }}/edit{{ qs }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><textarea name="draft_reply" rows="4" maxlength="{{ 2200 if row.platform == 'instagram' else 8000 }}">{{ row.draft_reply or '' }}</textarea><div class="actions"><button type="submit">{{ 'Delete and repost' if row.platform == 'instagram' else 'Save on ' ~ row.platform|title }}</button></div></form>{% if row.reply_edited_at %}<span class="narrow">Edited {{ row.reply_edited_at }}</span>{% endif %}</details>{% endif %}{% if row.status == 'posted' and row.reply_comment_id %}<details class="edit-reply"><summary>Delete reply</summary><form method="post" action="/comments/{{ row.comment_id }}/delete-reply{{ qs }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><p class="narrow">Removes the reply from {{ row.platform|title }}. The bot will not reply again.</p><div class="actions"><button type="submit">Yes, delete reply</button></div></form></details>{% endif %}<form class="mod-form" method="post" action="/comments/{{ row.comment_id }}/hide{{ qs }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="hidden" value="{{ 0 if row.comment_hidden_at else 1 }}"><button type="submit" class="mod-button">{{ 'Unhide comment' if row.comment_hidden_at else 'Hide comment' }}</button>{% if row.comment_hidden_at %}<span class="narrow">Hidden {{ row.comment_hidden_at }}</span>{% endif %}</form></td>
+          <td>{% if row.status == 'failed' %}<form method="post"><textarea name="draft_reply" rows="3">{{ row.draft_reply or '' }}</textarea><div class="actions"><button type="submit" formaction="/comments/{{ row.comment_id }}/publish{{ qs }}">Retry reply</button></div></form>{% elif row.status == 'posted' and row.reply_comment_id %}<details class="edit-reply"><summary>{{ 'Replace' if row.platform == 'instagram' else 'Edit' }}</summary><form method="post" action="/comments/{{ row.comment_id }}/edit{{ qs }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><textarea name="draft_reply" rows="4" maxlength="{{ 2200 if row.platform == 'instagram' else 8000 }}">{{ row.draft_reply or '' }}</textarea><div class="actions"><button type="submit">{{ 'Repost' if row.platform == 'instagram' else 'Save' }}</button></div></form></details>{% endif %}{% if row.status == 'posted' and row.reply_comment_id %}<details class="edit-reply"><summary>Delete</summary><form method="post" action="/comments/{{ row.comment_id }}/delete-reply{{ qs }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><div class="actions"><button type="submit">Yes, delete</button></div></form></details>{% endif %}<form class="mod-form" method="post" action="/comments/{{ row.comment_id }}/hide{{ qs }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="hidden" value="{{ 0 if row.comment_hidden_at else 1 }}"><button type="submit" class="mod-button">{{ 'Unhide' if row.comment_hidden_at else 'Hide' }}</button></form></td>
         </tr>{% endfor %}</tbody>
       </table></div>
     {% endif %}
@@ -360,6 +369,62 @@
       <div class="footer-bottom"><span>&copy; {{ current_year }} Content My Trip. All rights reserved.</span><span>Capture. Curate. Publish.</span></div>
     </div>
   </footer>
+  <script nonce="{{ csp_nonce() }}">
+(function () {
+  var table = document.getElementById('comments-table');
+  if (!table) return;
+  var KEY = 'commentsTableColumnWidths:v1';
+  var heads = Array.prototype.slice.call(table.querySelectorAll('thead th'));
+  var MIN = 48;
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(heads.map(function (h) { return Math.round(h.getBoundingClientRect().width); }))); } catch (e) {}
+  }
+  function fit() {
+    var total = 0;
+    heads.forEach(function (h) { total += parseFloat(h.style.width) || h.offsetWidth; });
+    table.style.width = total + 'px';
+  }
+  var widths = heads.map(function (h) { return h.offsetWidth; });
+  try {
+    var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (saved && saved.length === heads.length) widths = saved.map(function (w) { return Math.max(MIN, Number(w) || MIN); });
+  } catch (e) {}
+  table.classList.add('resizable');
+  heads.forEach(function (h, i) { h.style.width = widths[i] + 'px'; });
+  fit();
+  heads.forEach(function (th, i) {
+    var grip = document.createElement('span');
+    grip.className = 'col-resizer';
+    grip.title = 'Drag to resize. Double-click to reset all columns.';
+    th.appendChild(grip);
+    var startX = 0, startW = 0;
+    grip.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      startX = e.clientX;
+      startW = th.getBoundingClientRect().width;
+      grip.setPointerCapture(e.pointerId);
+      grip.classList.add('active');
+    });
+    grip.addEventListener('pointermove', function (e) {
+      if (!grip.classList.contains('active')) return;
+      th.style.width = Math.max(MIN, startW + e.clientX - startX) + 'px';
+      fit();
+    });
+    function stop() {
+      if (!grip.classList.contains('active')) return;
+      grip.classList.remove('active');
+      save();
+    }
+    grip.addEventListener('pointerup', stop);
+    grip.addEventListener('pointercancel', stop);
+    grip.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); });
+    grip.addEventListener('dblclick', function () {
+      try { localStorage.removeItem(KEY); } catch (e) {}
+      location.reload();
+    });
+  });
+})();
+  </script>
   <script nonce="{{ csp_nonce() }}">
     (() => {
       const button = document.getElementById('auto-refresh');

@@ -455,7 +455,8 @@ class DashboardTests(unittest.TestCase):
     def test_posted_row_shows_edit_button(self):
         self._posted()
         page = self.client.get("/?status=posted").data
-        self.assertIn(b"Edit reply", page)
+        self.assertIn(b"<summary>Edit</summary>", page)
+        self.assertIn(b'id="comments-table"', page)  # column-resize script hook
 
     def _hide(self, comment_id, hidden="1", token="tok"):
         return self.client.post(
@@ -523,8 +524,8 @@ class DashboardTests(unittest.TestCase):
     def test_actions_column_offers_hide_and_delete(self):
         self._posted()
         page = self.client.get("/?status=posted").data
-        self.assertIn(b"Hide comment", page)
-        self.assertIn(b"Delete reply", page)
+        self.assertIn(b"Hide</button>", page)
+        self.assertIn(b"<summary>Delete</summary>", page)
 
     def test_require_port_rejects_occupied_port(self):
         occupied = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
