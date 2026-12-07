@@ -372,6 +372,9 @@ def init_db() -> None:
             )
         if "reply_edited_at" not in columns:
             conn.execute("ALTER TABLE comments ADD COLUMN reply_edited_at TEXT")
+        for column in ("comment_hidden_at", "reply_deleted_at"):
+            if column not in columns:
+                conn.execute(f"ALTER TABLE comments ADD COLUMN {column} TEXT")
         user_columns = {
             row["name"] for row in conn.execute("PRAGMA table_info(dashboard_users)")
         }
@@ -2281,6 +2284,44 @@ def record_reply_edit(
         params.append(reply_comment_id)
     params.append(comment_id)
     conn.execute(f"UPDATE comments SET {', '.join(fields)} WHERE comment_id = ?", params)
+
+
+# Statuses where the bot may still send a reply; hiding the comment must stop it.
+_UNANSWERED_STATUSES = ("pending_review", "approved", "failed")
+
+
+def record_comment_hidden(conn: sqlite3.Connection, comment_id: str, hidden: bool) -> None:
+    """Remember that the operator hid (or unhid) the comment on the platform.
+
+    Hiding an unanswered comment also moves it to 'rejected' so the bot never
+    replies to it. Unhiding leaves the status alone.
+    """
+    row = get_comment(conn, comment_id)
+    if row is None:
+        return
+    conn.execute(
+        "UPDATE comments SET comment_hidden_at = ?, updated_at = ? WHERE comment_id = ?",
+        (now() if hidden else None, now(), comment_id),
+    )
+    if hidden and row["status"] in _UNANSWERED_STATUSES:
+        update_status(
+            conn, comment_id, "rejected", error="Hidden by you; no reply will be sent."
+        )
+
+
+def record_reply_deleted(conn: sqlite3.Connection, comment_id: str) -> None:
+    """Remember that the operator deleted the bot's reply.
+
+    The row becomes 'rejected' so the bot does not answer it a second time.
+    """
+    update_status(
+        conn, comment_id, "rejected", reply_comment_id="",
+        error="Reply deleted by you; no new reply will be sent.",
+    )
+    conn.execute(
+        "UPDATE comments SET reply_deleted_at = ? WHERE comment_id = ?",
+        (now(), comment_id),
+    )
 
 
 def record_publish_failure(

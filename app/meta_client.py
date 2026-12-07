@@ -363,6 +363,26 @@ def delete_comment(reply_id: str, *, page_key: str = config.DEFAULT_PAGE_KEY) ->
     graph_post(reply_id, method="delete", page_key=page_key)
 
 
+def set_comment_hidden(
+    comment_id: str,
+    hidden: bool,
+    *,
+    platform: str,
+    page_key: str = config.DEFAULT_PAGE_KEY,
+) -> None:
+    """Hide (or unhide) someone else's comment on our Facebook post or
+    Instagram media. The commenter is not notified and, on Facebook, still
+    sees their own comment; to everyone else it disappears. Idempotent.
+    """
+    if platform == "facebook":
+        field = {"is_hidden": "true" if hidden else "false"}
+    elif platform == "instagram":
+        field = {"hide": "true" if hidden else "false"}
+    else:
+        raise ValueError(f"Unsupported Meta platform: {platform}")
+    graph_post(comment_id, page_key=page_key, **field)
+
+
 def find_own_reply(
     comment_id: str, *, platform: str, page_key: str = config.DEFAULT_PAGE_KEY
 ) -> str | None:

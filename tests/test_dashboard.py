@@ -457,6 +457,75 @@ class DashboardTests(unittest.TestCase):
         page = self.client.get("/?status=posted").data
         self.assertIn(b"Edit reply", page)
 
+    def _hide(self, comment_id, hidden="1", token="tok"):
+        return self.client.post(
+            f"/comments/{comment_id}/hide", data={"csrf_token": token, "hidden": hidden}
+        )
+
+    def test_hide_youtube_comment_rejects_unanswered_row(self):
+        with self.client.session_transaction() as sess:
+            sess["csrf_token"] = "tok"
+        with patch.object(dashboard.youtube_client, "get_client", return_value="yt"), \
+             patch.object(dashboard.youtube_client, "set_comment_hidden") as hide:
+            self._hide("c1")
+        hide.assert_called_once_with("yt", "c1", True, page_key=config.DEFAULT_PAGE_KEY)
+        with db.connect() as conn:
+            row = db.get_comment(conn, "c1")
+        self.assertTrue(row["comment_hidden_at"])
+        self.assertEqual(row["status"], "rejected")  # bot must not reply
+
+    def test_hide_facebook_and_instagram_use_meta(self):
+        for cid, platform in (("fh", "facebook"), ("ih", "instagram")):
+            self._posted(cid, platform, "r")
+            with patch.object(dashboard.meta_client, "set_comment_hidden") as hide:
+                self._hide(cid)
+            hide.assert_called_once_with(
+                cid, True, platform=platform, page_key=config.DEFAULT_PAGE_KEY
+            )
+            with db.connect() as conn:
+                row = db.get_comment(conn, cid)
+            self.assertEqual(row["status"], "posted")  # existing reply kept
+            self.assertTrue(row["comment_hidden_at"])
+
+    def test_unhide_clears_flag_and_failure_changes_nothing(self):
+        self._posted("fh", "facebook", "r")
+        with patch.object(dashboard.meta_client, "set_comment_hidden"):
+            self._hide("fh")
+            self._hide("fh", hidden="0")
+        with db.connect() as conn:
+            self.assertFalse(db.get_comment(conn, "fh")["comment_hidden_at"])
+        with patch.object(dashboard.meta_client, "set_comment_hidden", side_effect=RuntimeError("no")):
+            self._hide("fh")
+        with db.connect() as conn:
+            self.assertFalse(db.get_comment(conn, "fh")["comment_hidden_at"])
+
+    def test_delete_reply_marks_row_so_bot_will_not_reply_again(self):
+        self._posted()
+        with patch.object(dashboard.youtube_client, "get_client", return_value="yt"), \
+             patch.object(dashboard.youtube_client, "delete_reply") as delete:
+            self.client.post("/comments/e1/delete-reply", data={"csrf_token": "tok"})
+        delete.assert_called_once_with("yt", "r1", page_key=config.DEFAULT_PAGE_KEY)
+        with db.connect() as conn:
+            row = db.get_comment(conn, "e1")
+        self.assertEqual(row["status"], "rejected")
+        self.assertFalse(row["reply_comment_id"])
+        self.assertTrue(row["reply_deleted_at"])
+
+    def test_delete_reply_guards(self):
+        self._posted()
+        with patch.object(dashboard.youtube_client, "delete_reply") as delete:
+            self.assertEqual(
+                self.client.post("/comments/e1/delete-reply", data={"csrf_token": "bad"}).status_code, 400
+            )
+            self.client.post("/comments/c1/delete-reply", data={"csrf_token": "tok"})  # not posted
+        delete.assert_not_called()
+
+    def test_actions_column_offers_hide_and_delete(self):
+        self._posted()
+        page = self.client.get("/?status=posted").data
+        self.assertIn(b"Hide comment", page)
+        self.assertIn(b"Delete reply", page)
+
     def test_require_port_rejects_occupied_port(self):
         occupied = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         occupied.bind(("127.0.0.1", 0))

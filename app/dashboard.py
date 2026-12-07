@@ -1096,6 +1096,90 @@ def create_app() -> Flask:
         )
         return redirect(_index_url())
 
+    def _platform_call_for(current, action: str):
+        """Run one moderation call for a comment row. Returns None on success
+        or an error message; raises nothing."""
+        platform = current["platform"]
+        page_key = current["page_key"] or config.DEFAULT_PAGE_KEY
+        try:
+            if platform == "youtube":
+                client = youtube_client.get_client(page_key=page_key)
+                if action == "delete_reply":
+                    youtube_client.delete_reply(
+                        client, current["reply_comment_id"], page_key=page_key
+                    )
+                else:
+                    youtube_client.set_comment_hidden(
+                        client, current["comment_id"], action == "hide", page_key=page_key
+                    )
+            elif platform in ("facebook", "instagram"):
+                if action == "delete_reply":
+                    meta_client.delete_comment(
+                        current["reply_comment_id"], page_key=page_key
+                    )
+                else:
+                    meta_client.set_comment_hidden(
+                        current["comment_id"], action == "hide",
+                        platform=platform, page_key=page_key,
+                    )
+            else:
+                return "This platform is not supported."
+        except Exception as exc:
+            return f"Could not update {platform.title()}: {exc}"
+        return None
+
+    @app.post("/comments/<comment_id>/hide")
+    def hide_comment(comment_id: str):
+        """Hide (or restore) a comment so other viewers cannot see it."""
+        if not hmac.compare_digest(
+            request.form.get("csrf_token", ""), session.get("csrf_token", "")
+        ):
+            return "Invalid request", 400
+        with request_db() as conn:
+            current = db.get_comment(conn, comment_id)
+        if current is None:
+            flash("Comment not found.", "error")
+            return redirect(_index_url())
+        if current["status"] == "posting":
+            flash("This comment is being replied to right now; try again in a moment.", "error")
+            return redirect(_index_url())
+        hide = request.form.get("hidden", "1") != "0"
+        error = _platform_call_for(current, "hide" if hide else "unhide")
+        if error:
+            flash(error, "error")
+            return redirect(_index_url())
+        with request_db() as conn:
+            db.record_comment_hidden(conn, comment_id, hide)
+        flash(
+            "Comment hidden from other viewers." if hide else "Comment is visible again.",
+            "ok",
+        )
+        return redirect(_index_url())
+
+    @app.post("/comments/<comment_id>/delete-reply")
+    def delete_reply(comment_id: str):
+        """Remove the bot's posted reply from the platform."""
+        if not hmac.compare_digest(
+            request.form.get("csrf_token", ""), session.get("csrf_token", "")
+        ):
+            return "Invalid request", 400
+        with request_db() as conn:
+            current = db.get_comment(conn, comment_id)
+        if current is None:
+            flash("Comment not found.", "error")
+            return redirect(_index_url())
+        if current["status"] != "posted" or not current["reply_comment_id"]:
+            flash("Only replies that were posted can be deleted.", "error")
+            return redirect(_index_url())
+        error = _platform_call_for(current, "delete_reply")
+        if error:
+            flash(error, "error")
+            return redirect(_index_url())
+        with request_db() as conn:
+            db.record_reply_deleted(conn, comment_id)
+        flash("Reply deleted. The bot will not reply to this comment again.", "ok")
+        return redirect(_index_url())
+
     @app.post("/comments/retry-failed")
     def retry_failed():
         if not hmac.compare_digest(

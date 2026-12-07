@@ -142,6 +142,35 @@ def update_reply(
     )
 
 
+def delete_reply(
+    client: Resource, reply_id: str, *, page_key: str = config.DEFAULT_PAGE_KEY
+) -> None:
+    """Delete our own reply (comments.delete, 50 quota units)."""
+    execute(client.comments().delete(id=reply_id), units=50, page_key=page_key)
+
+
+def set_comment_hidden(
+    client: Resource,
+    comment_id: str,
+    hidden: bool,
+    *,
+    page_key: str = config.DEFAULT_PAGE_KEY,
+) -> None:
+    """Hide a viewer's comment (moderation status 'rejected') or restore it.
+
+    Rejected comments disappear from the public thread; the commenter is not
+    notified. 50 quota units per call.
+    """
+    execute(
+        client.comments().setModerationStatus(
+            id=comment_id,
+            moderationStatus="rejected" if hidden else "published",
+        ),
+        units=50,
+        page_key=page_key,
+    )
+
+
 def get_my_channel_id(
     youtube: Resource, *, page_key: str = config.DEFAULT_PAGE_KEY
 ) -> str:
