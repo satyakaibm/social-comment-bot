@@ -92,6 +92,48 @@ class GenerateTests(unittest.TestCase):
         self.assertEqual(len(client.chats.created), 1)
         self.assertIn("Jai Maa", client.chats.chat.messages[0])
 
+    def _flaky_client(self, failures):
+        from google.genai import errors
+
+        calls = {"n": 0}
+
+        class Chat:
+            def send_message(self, _message):
+                calls["n"] += 1
+                if calls["n"] <= failures:
+                    raise errors.ServerError(
+                        503, {"error": {"code": 503, "status": "UNAVAILABLE"}}
+                    )
+                return SimpleNamespace(text='{"language": "English", "reply": "Thanks"}')
+
+        chats = SimpleNamespace(create=lambda **_kw: Chat())
+        return SimpleNamespace(chats=chats), calls
+
+    def test_gemini_503_is_retried_then_succeeds(self):
+        client, calls = self._flaky_client(failures=2)
+        with patch.object(generate, "_get_client", return_value=client), \
+             patch.object(generate, "load_examples", return_value=[]), \
+             patch.object(generate.time, "sleep") as sleep:
+            reply = generate.draft_reply(
+                platform="facebook", context_title="T", author="v", comment_text="hi",
+            )
+        self.assertEqual(reply, "Thanks")
+        self.assertEqual(calls["n"], 3)
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [2.0, 5.0])
+
+    def test_gemini_503_gives_up_after_retries(self):
+        from google.genai import errors
+
+        client, calls = self._flaky_client(failures=99)
+        with patch.object(generate, "_get_client", return_value=client), \
+             patch.object(generate, "load_examples", return_value=[]), \
+             patch.object(generate.time, "sleep"):
+            with self.assertRaises(errors.ServerError):
+                generate.draft_reply(
+                    platform="facebook", context_title="T", author="v", comment_text="hi",
+                )
+        self.assertEqual(calls["n"], 1 + len(generate.SERVER_ERROR_RETRY_DELAYS_SECONDS))
+
     def _draft(self, platform, author):
         client = SimpleNamespace(chats=_FakeChats())
         with patch.object(generate, "_get_client", return_value=client), \
