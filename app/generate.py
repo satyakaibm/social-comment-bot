@@ -15,6 +15,8 @@ _claude_client: anthropic.Anthropic | None = None
 
 MAX_RATE_LIMIT_RETRIES = 5
 DEFAULT_RETRY_DELAY_SECONDS = 20.0
+# Waits before each retry of a Gemini 5xx (overloaded model); ~20s in total.
+SERVER_ERROR_RETRY_DELAYS_SECONDS = (2.0, 5.0, 12.0)
 
 
 def _get_client() -> genai.Client:
@@ -295,7 +297,9 @@ def _draft_with_gemini(system_instruction: str, user_message: str) -> str:
         response_mime_type="application/json",
     )
 
-    for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
+    rate_limit_retries = 0
+    server_retries = 0
+    while True:
         try:
             chat = client.chats.create(
                 model=config.GEMINI_MODEL,
@@ -304,9 +308,26 @@ def _draft_with_gemini(system_instruction: str, user_message: str) -> str:
             response = chat.send_message(user_message)
             return response.text.strip()
         except errors.ClientError as e:
-            if e.code == 429 and attempt < MAX_RATE_LIMIT_RETRIES:
+            if e.code == 429 and rate_limit_retries < MAX_RATE_LIMIT_RETRIES:
+                rate_limit_retries += 1
                 delay = _retry_delay_seconds(e)
                 print(f"Rate limited by Gemini API, waiting {delay:.0f}s before retry...")
+                time.sleep(delay)
+                continue
+            raise
+        except errors.ServerError as e:
+            # "This model is currently experiencing high demand" (503) and
+            # its 500/502/504 relatives are temporary and carry no
+            # retryDelay. Without this, a webhook event hit by one was marked
+            # failed for good and the comment never got a reply.
+            if server_retries < len(SERVER_ERROR_RETRY_DELAYS_SECONDS):
+                delay = SERVER_ERROR_RETRY_DELAYS_SECONDS[server_retries]
+                server_retries += 1
+                print(
+                    f"Gemini API unavailable ({e.code}), retrying in {delay:g}s "
+                    f"({server_retries}/{len(SERVER_ERROR_RETRY_DELAYS_SECONDS)})...",
+                    flush=True,
+                )
                 time.sleep(delay)
                 continue
             raise
