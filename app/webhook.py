@@ -7,7 +7,7 @@ import time
 
 from flask import Flask, Response, request
 
-from app import config, db, meta_client
+from app import affiliate, config, db, meta_client
 from app.comment_age import is_within_comment_age_limit
 from app.generate import draft_reply
 from app.post import post_approved
@@ -102,10 +102,23 @@ def queue_payload(payload: dict) -> int:
                 payload=raw,
             ):
                 queued += 1
+        for event in affiliate.extract_post_events(payload):
+            if not is_within_comment_age_limit(event.get("published_at")):
+                continue
+            if db.enqueue_webhook_event(
+                conn,
+                event_key=f'facebook:post:{event["post_id"]}',
+                platform="facebook",
+                payload=json.dumps(event, separators=(",", ":"), ensure_ascii=False),
+            ):
+                queued += 1
     return queued
 
 
 def process_event(event: dict) -> None:
+    if event.get("kind") == "affiliate_post":
+        affiliate.process_post(event)
+        return
     platform = event["platform"]
     comment_id = event["comment_id"]
     # event.get(...) rather than direct indexing: hand-built events (tests,

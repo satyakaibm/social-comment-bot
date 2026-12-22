@@ -69,6 +69,15 @@ CREATE TABLE IF NOT EXISTS comments (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS affiliate_comments (
+    post_id TEXT PRIMARY KEY,
+    page_key TEXT NOT NULL,
+    message TEXT NOT NULL,
+    status TEXT NOT NULL,
+    comment_id TEXT,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS webhook_events (
     event_key TEXT PRIMARY KEY,
     platform TEXT NOT NULL,
@@ -2352,6 +2361,33 @@ def record_publish_failure(
     )
     remember_seen_comment(conn, comment_id, status=status, updated_at=now())
     return status
+
+
+def claim_affiliate_post(conn, post_id: str, *, page_key: str, message: str) -> bool:
+    """Reserve a post for one affiliate comment. False if it was already taken.
+
+    A dry-run row does not block a later live claim.
+    """
+    cursor = conn.execute(
+        """INSERT INTO affiliate_comments
+           (post_id, page_key, message, status, updated_at)
+           VALUES (?, ?, ?, 'posting', ?)
+           ON CONFLICT(post_id) DO UPDATE SET
+               message=excluded.message, status='posting',
+               updated_at=excluded.updated_at
+           WHERE affiliate_comments.status='dry_run'""",
+        (post_id, page_key, message, now()),
+    )
+    return cursor.rowcount == 1
+
+
+def finish_affiliate_post(
+    conn, post_id: str, *, status: str, comment_id: str | None = None
+) -> None:
+    conn.execute(
+        "UPDATE affiliate_comments SET status=?, comment_id=?, updated_at=? WHERE post_id=?",
+        (status, comment_id, now(), post_id),
+    )
 
 
 def enqueue_webhook_event(conn, *, event_key: str, platform: str, payload: str) -> bool:

@@ -346,6 +346,19 @@ def reply_to_comment(
 # --- Facebook Page ---
 
 
+def comment_on_facebook_post(
+    post_id: str, message: str, *, page_key: str = config.DEFAULT_PAGE_KEY
+) -> str:
+    """Comment on a Page post as the Page. Never resent, like reply_to_comment."""
+    resp = graph_post(
+        f"{post_id}/comments",
+        message=message,
+        retry_on_temporary_error=False,
+        page_key=page_key,
+    )
+    return resp["id"]
+
+
 def edit_comment(
     reply_id: str, message: str, *, page_key: str = config.DEFAULT_PAGE_KEY
 ) -> None:
