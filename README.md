@@ -207,6 +207,16 @@ REPLY_PERSONA_2=You are a friendly, concise travel community manager. Keep repli
 
 `PAGE_KEY_2` is required once any `_2`-suffixed credential is set; `PAGE_LABEL_2` is what the dashboard's Channel switcher shows. Reply examples for that page live under `reply_examples/<PAGE_KEY_2>/`, mirroring the default `reply_examples/` layout. See `.env.example` for the full list of vars a second page can override.
 
+### Affiliate link comments (Facebook)
+
+The webhook receiver can comment an affiliate link on the Page's own new posts and reels. It needs Meta webhooks with the Page subscribed to `feed`.
+
+1. Copy `config/affiliate_links.example.json` to `data/affiliate_links.json`. Rules are keyed by page key; only the pages listed get comments. The first rule whose hashtag is in the caption wins, one comment per post.
+2. Set `AFFILIATE_COMMENTS_MODE=dry_run` in `.env` and restart the dashboard. Publish a tagged post and check the log for `Dry run: would comment on post`.
+3. Set `AFFILIATE_COMMENTS_MODE=live`. Posts seen during the dry run are not commented retroactively.
+
+A post is never commented twice: a failed write is recorded in the `affiliate_comments` table and not retried. Edits to the links file apply without a restart.
+
 ### Facebook and Instagram webhooks
 
 Meta can deliver new comments immediately, so the bot does not need to rescan historical Facebook posts or Instagram media. The receiver validates Meta's `X-Hub-Signature-256`, stores each delivery in SQLite before processing, ignores duplicate deliveries and existing replies, then drafts and posts a reply and likes the original comment. Set `META_WEBHOOK_AUTO_POST=false` to save drafts for manual review.

@@ -1,0 +1,9 @@
+{
+  "hindolroad": {
+    "disclosure": "(Affiliate link: we may earn a small commission.)",
+    "rules": [
+      {"tags": ["#mic"], "comment": "Mic used in this video: https://example.com/your-mic-link"},
+      {"tags": ["#tripod"], "comment": "Tripod used in this video: https://example.com/your-tripod-link"}
+    ]
+  }
+}

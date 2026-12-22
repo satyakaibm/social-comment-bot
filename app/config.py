@@ -62,6 +62,12 @@ EMAIL_CODE_TTL_MINUTES = int(os.environ.get("EMAIL_CODE_TTL_MINUTES", "15"))
 EMAIL_CODE_MAX_ATTEMPTS = 5
 EMAIL_CODE_RESEND_SECONDS = 60
 DB_PATH = DATA_DIR / "comments.db"
+# Affiliate link comments on the Page's own new posts (app/affiliate.py).
+# "off", "dry_run" (log only) or "live". Anything else counts as dry_run.
+AFFILIATE_COMMENTS_MODE = (
+    os.environ.get("AFFILIATE_COMMENTS_MODE", "off").strip().lower() or "off"
+)
+AFFILIATE_LINKS_PATH = DATA_DIR / "affiliate_links.json"
 
 YOUTUBE_OAUTH_CLIENT_ID = os.environ.get("YOUTUBE_OAUTH_CLIENT_ID", "")
 YOUTUBE_OAUTH_CLIENT_SECRET = os.environ.get("YOUTUBE_OAUTH_CLIENT_SECRET", "")
